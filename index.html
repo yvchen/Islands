@@ -726,7 +726,8 @@ function save(){G.t=Date.now();try{localStorage.setItem(SKEY(SLOT),JSON.stringif
 const maxHp=()=>{const c=CLS[G.cls];return c.hp+(G.lv-1)*c.hpL+ARM_HP[G.arm]+(SHD[G.sheq]?SHD[G.sheq].hp:0);};
 const defP=()=>Math.min(.5,ARM_DEF[G.arm]+(SHD[G.sheq]?SHD[G.sheq].def:0));
 const atk=()=>{const c=CLS[G.cls];return c.atk+(G.lv-1)*c.atkL+WPN_ATK[G.wpn]+(SW[G.eq]?SW[G.eq].a:0);};
-const islOpen=i=>i===0||!!G.cleared[(i-1)+'-3'];
+/* 下一座島：前一座島的大魔王要拿到 3 顆星才解鎖（舊存檔已經在下一座島過關的，維持開放） */
+const islOpen=i=>i===0||(G.stars[(i-1)+'-3']||0)>=3||Object.keys(G.cleared).some(k=>k.startsWith(i+'-'));
 const stOpen=(i,j)=>islOpen(i)&&(j===0||!!G.cleared[i+'-'+(j-1)]);
 
 /* ---------- sound ---------- */
@@ -1191,7 +1192,7 @@ ${boat}
 <g pointer-events="none"><rect x="8" y="8" width="120" height="24" rx="3" fill="#04101fb0" stroke="#f3d27a66"/><text x="68" y="25" text-anchor="middle" font-size="13" fill="#f3d27a" font-family="DotGothic16,Noto Sans TC,sans-serif">⚓ 成語群島航海圖</text></g>
 </svg><button class="dbtn ${dailyDone()?'done':''}" id="bDaily" type="button">📅 每日三題${dailyDone()?' ✓':'<i></i>'}</button></div>
 <div class="navrow"><button class="btn" id="bShop" type="button">商店</button><button class="btn" id="bDex" type="button">成語圖鑑</button><button class="btn" id="bMon" type="button">怪獸圖鑑</button><button class="btn" id="bMenu" type="button">設定</button></div>`);
-  V().querySelectorAll('.isl').forEach(g=>{const i=+g.dataset.i;const f=()=>{if(!islOpen(i)){sfx('bad');modal(`<p>先打倒${GN[i-1]}年級・${ISL[i-1].n}的大魔王，才能前往這座島喔！</p>`,[{t:'知道了'}]);return;}sfx('sel');islandScreen(i);};g.onclick=f;g.onkeydown=e=>{if(e.key==='Enter')f();};});
+  V().querySelectorAll('.isl').forEach(g=>{const i=+g.dataset.i;const f=()=>{if(!islOpen(i)){sfx('bad');modal(`<p>要用<b>三顆星 ★★★</b>打倒${GN[i-1]}年級・${ISL[i-1].n}的大魔王（整場不答錯），才能前往這座島喔！</p>`,[{t:'知道了'}]);return;}sfx('sel');islandScreen(i);};g.onclick=f;g.onkeydown=e=>{if(e.key==='Enter')f();};});
   $('#bDaily').onclick=()=>{sfx('sel');dailyScreen();};
   $('#bShop').onclick=()=>{sfx('sel');shopScreen();};$('#bDex').onclick=()=>{sfx('sel');dexScreen(cur);};$('#bMon').onclick=()=>{sfx('sel');monScreen();};
   $('#bMenu').onclick=async()=>{sfx('sel');const r=await modal(`<h3 style="font-size:24px;margin-bottom:8px">設定</h3><p class="small">目前使用：<b>紀錄 ${SLOT}</b>。遊戲會自動存在這個紀錄裡（進度只存在這台裝置的瀏覽器）。</p>`,[{t:'💾 存檔（選擇存到哪個紀錄）',c:'pri'},{t:'切換紀錄／回到標題'},{t:'刪除這個紀錄',c:'red'},{t:'關閉'}]);
@@ -1200,7 +1201,7 @@ ${boat}
 function islandScreen(i){
   const I=ISL[i];
   show(`<div class="scroll" style="flex:1;background:linear-gradient(${I.sky[0]},${I.sky[1]} 40%,#071a31)"><button class="ib back" id="bk" type="button">← 地圖</button>
-<div class="ihead"><div style="font-size:16px;font-weight:700">${GN[i]}年級成語</div><h2>${I.n}</h2><div style="font-size:15px;opacity:.9">越後面的怪物越難，題型也越多。打倒大魔王就能前往下一座島！</div></div>
+<div class="ihead"><div style="font-size:16px;font-weight:700">${GN[i]}年級成語</div><h2>${I.n}</h2><div style="font-size:15px;opacity:.9">越後面的怪物越難，題型也越多。用<b>三顆星 ★★★</b>（整場不答錯）打倒大魔王，才能前往下一座島！</div></div>
 <div class="pad" style="padding-top:0">${I.foes.map((f,j)=>{const op=stOpen(i,j),st=G.stars[i+'-'+j]||0;
   return`<button class="stage ${f.boss?'boss':''} ${op?'':'lock'}" data-j="${j}" type="button">${mon(f.L,f.boss)}<span><b>${f.boss?'大魔王・':`第 ${j+1} 關・`}${f.n.replace(/・.*/,'')}</b><span class="tags">${Object.keys(f.ty).map(t=>`<span class="tag">${TYPE_NAME[t]}</span>`).join('')}</span></span><span class="stars">${op?('★'.repeat(st)+'☆'.repeat(3-st)):'🔒'}</span></button>`;}).join('')}
 </div></div>`);
@@ -1284,7 +1285,7 @@ function timing(who,label,hint){
   return new Promise(res=>{
     const a=$('.arena'),el=$(who==='foe'?'#foe':'#hero'),qc=$('#qc');if(!a||!el||!S){res('good');return;}
     const me=S,n=G.rings||0;G.rings=n+1;
-    const dur=n<3?2600:n<8?2200:1900,PERF=.8,R0=82,R1=12,RT=R0-(R0-R1)*PERF;
+    const dur=n<3?2600:n<8?2200:1900,R0=Math.round(64+Math.random()*32),R1=10,PERF=.58+Math.random()*.27,RT=R0-(R0-R1)*PERF; /* 每次圈圈大小、金色圈位置都隨機 */
     const ar=a.getBoundingClientRect(),r=el.getBoundingClientRect();
     const box=document.createElement('div');box.className='tring';box.style.left=(r.left-ar.left+r.width/2)+'px';box.style.top=(r.top-ar.top+r.height*.5)+'px';
     box.innerHTML=`<i class="bk" style="width:${R0*2+16}px;height:${R0*2+16}px"></i><i class="tg" style="width:${RT*2}px;height:${RT*2}px"></i><i class="sh"></i><b class="lb" style="top:${-R0-26}px">縮到金色圈時按！</b>`;
@@ -1430,6 +1431,7 @@ async function win(){
   const{i,j,f}=S,key=i+'-'+j,first=!G.cleared[key];
   const mul=first?1:.5,exp=Math.round(EXPR[i]*(f.boss?2.5:1)*mul),coin=Math.round(COINR[i]*(f.boss?3:1)*mul);
   const st=S.wrong===0?3:S.wrong<=2?2:1;
+  const nxt=f.boss&&i<3?i+1:-1,wasOpen=nxt>=0&&islOpen(nxt);
   G.cleared[key]=true;G.stars[key]=Math.max(G.stars[key]||0,st);G.coins+=coin;
   const lv0=G.lv;if(G.lv<MAXLV){G.exp+=exp;while(G.lv<MAXLV&&G.exp>=need(G.lv)){G.exp-=need(G.lv);G.lv++;}if(G.lv>=MAXLV)G.exp=0;}
   const ending=i===3&&j===3&&!G.done;if(ending)G.done=true;
@@ -1442,6 +1444,7 @@ async function win(){
 <div class="rew"><div>經驗值<b>+${exp}</b></div><div>金幣<b style="color:var(--gold)">+${coin}</b></div><div>答對<b>${s.right}</b></div><div>會心一擊<b>${s.crits}</b></div></div>
 ${G.lv>lv0?`<p style="text-align:center;font-weight:700;color:var(--red);font-size:20px">升級了！Lv ${lv0} → Lv ${G.lv}</p>`:''}
 ${newSk.map(k=>`<p style="text-align:center">學會新技能「<b>${k.n}</b>」：${k.d}</p>`).join('')}
+${nxt>=0&&!wasOpen?(islOpen(nxt)?`<p style="text-align:center;font-weight:700;color:var(--ok);font-size:18px">★★★ 三顆星打倒大魔王！<br>${GN[nxt]}年級・${ISL[nxt].n} 解鎖了！</p>`:`<p style="text-align:center;font-weight:700;color:var(--amber)">大魔王要拿到<b>三顆星 ★★★</b>（整場不答錯）<br>才能前往${GN[nxt]}年級・${ISL[nxt].n}，再挑戰一次吧！</p>`):""}
 ${first?`<p class="small" style="text-align:center">獲得戰利品：${f.drop}</p>`:`<p class="small" style="text-align:center">重複挑戰，獎勵減半</p>`}
 <p style="margin:10px 0 0"><b>這場遇到的成語</b>（${learned.length} 個，已收進圖鑑）</p>
 ${wl.length?`<p style="margin:6px 0 0;color:var(--red)"><b>要再複習的成語</b></p><ul class="wlist">${wl.map(w=>`<li><b>${ZY(w)}</b>：${BY.get(w).d}</li>`).join('')}</ul>`:'<p class="small">全部答對，太厲害了！</p>'}
