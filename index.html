@@ -112,6 +112,19 @@ img.pix.flip{transform:scaleX(-1)}
 #hhp{bottom:6px;left:8px;width:44%}
 .pop{position:absolute;z-index:6;font-family:"DotGothic16",sans-serif;font-size:28px;color:#fff;text-shadow:0 2px 0 #000,0 0 8px #000;pointer-events:none;animation:pop 1s ease-out forwards;white-space:nowrap}
 .pop.crit{color:#ffd977;font-size:34px}.pop.heal{color:#7dff9e}.pop.blk{color:#9be7ff;font-size:24px}
+/* 時機圈 */
+.tring{position:absolute;z-index:8;width:0;height:0;pointer-events:none}
+.tring i{position:absolute;left:0;top:0;border-radius:50%;transform:translate(-50%,-50%);box-sizing:border-box}
+.tring .bk{background:radial-gradient(#04101f00 30%,#04101f88 70%,#04101f00 72%)}
+.tring .tg{border:4px solid #f3d27a;box-shadow:0 0 10px #f3d27a,inset 0 0 8px #f3d27a88}
+.tring .sh{border:4px dashed #52d4ea;box-shadow:0 0 6px #52d4ea}
+.tring.near .sh{border-color:#9ff6ff}
+.tring.hit .tg{border-color:#fff;box-shadow:0 0 18px #ffe066,inset 0 0 10px #ffe066}.tring.hit .sh{border-color:#ffe066;border-style:solid}
+.tring .lb{position:absolute;left:0;transform:translateX(-50%);white-space:nowrap;font-size:15px;color:#fff;text-shadow:0 1px 0 #000,0 0 6px #000;font-family:"DotGothic16",sans-serif}
+.tring.hit .lb{color:#ffe066}
+.tring.end{opacity:0;transition:opacity .25s}
+.tapwrap{margin-top:10px}.tapbtn{font-size:22px;min-height:60px;animation:tpulse .8s ease-in-out infinite}
+@keyframes tpulse{50%{transform:scale(1.03)}}
 @keyframes pop{0%{transform:translateY(10px) scale(.6);opacity:0}15%{transform:translateY(0) scale(1.15);opacity:1}100%{transform:translateY(-46px) scale(1);opacity:0}}
 .flash{position:absolute;inset:0;z-index:5;pointer-events:none;animation:fl .35s ease-out forwards}
 @keyframes fl{from{opacity:.75}to{opacity:0}}
@@ -1264,6 +1277,40 @@ async function heroAttack(crit){
 }
 async function foeAttack(){const h=$('#hero'),f=$('#foe');if(!h||!f)return;const hr=h.getBoundingClientRect(),fr=f.getBoundingClientRect();await anim(f,[{transform:'translateX(0)'},{transform:`translateX(${hr.right-fr.left-10}px) scale(1.05)`},{transform:'translateX(0)'}],460);}
 
+/* ---------- 時機圈：答完題後，藍色虛線圈往內縮，縮到金色圈時按下去 ---------- */
+const TIMR={perfect:{t:'完美！',c:'crit'},good:{t:'不錯！',c:'blk'},ok:{t:'普通',c:''},miss:{t:'失手…',c:''}};
+function timing(who,label,hint){
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return Promise.resolve('good');
+  return new Promise(res=>{
+    const a=$('.arena'),el=$(who==='foe'?'#foe':'#hero'),qc=$('#qc');if(!a||!el||!S){res('good');return;}
+    const me=S,n=G.rings||0;G.rings=n+1;
+    const dur=n<3?2600:n<8?2200:1900,PERF=.8,R0=82,R1=12,RT=R0-(R0-R1)*PERF;
+    const ar=a.getBoundingClientRect(),r=el.getBoundingClientRect();
+    const box=document.createElement('div');box.className='tring';box.style.left=(r.left-ar.left+r.width/2)+'px';box.style.top=(r.top-ar.top+r.height*.5)+'px';
+    box.innerHTML=`<i class="bk" style="width:${R0*2+16}px;height:${R0*2+16}px"></i><i class="tg" style="width:${RT*2}px;height:${RT*2}px"></i><i class="sh"></i><b class="lb" style="top:${-R0-26}px">縮到金色圈時按！</b>`;
+    a.appendChild(box);const sh=box.querySelector('.sh'),lb=box.querySelector('.lb');
+    const wrap=document.createElement('div');wrap.className='tapwrap';wrap.innerHTML=`${hint?`<p class="small" style="margin:0 0 6px">${hint}</p>`:''}<button class="btn pri tapbtn" type="button">${label}</button>`;
+    const hid=qc?[...qc.querySelectorAll('#op,#tm')]:[];hid.forEach(e=>e.style.display='none');
+    if(qc){qc.appendChild(wrap);qc.scrollTop=0;wrap.scrollIntoView({block:'nearest'});}
+    let el0=0,last=performance.now(),done=false,raf=0;
+    const q=()=>Math.min(1,el0/dur);
+    const rate=()=>{const d=Math.abs(q()-PERF);return d<.07?'perfect':d<.16?'good':d<.3?'ok':'miss';};
+    const finish=v=>{if(done)return;done=true;cancelAnimationFrame(raf);a.removeEventListener('pointerdown',tap);document.removeEventListener('keydown',key);
+      box.classList.add('end');setTimeout(()=>box.remove(),260);wrap.remove();hid.forEach(e=>e.style.display='');res(v);};
+    const tap=e=>{if(e&&e.target&&e.target.closest&&e.target.closest('#flee'))return;if(e&&e.preventDefault&&e.type==='pointerdown')e.preventDefault();if(PAUSE)return;finish(rate());};
+    const key=e=>{if((e.code==='Space'||e.key==='Enter')&&!PAUSE&&!$('.modal')){e.preventDefault();finish(rate());}};
+    a.addEventListener('pointerdown',tap);document.addEventListener('keydown',key);
+    const b=wrap.querySelector('button');b.addEventListener('pointerdown',tap);b.onclick=tap;
+    const tick=t=>{if(done)return;if(S!==me||!document.body.contains(box)){finish('miss');return;}
+      const dt=t-last;last=t;if(!PAUSE)el0+=dt;
+      if(el0>=dur+260){finish('miss');return;}
+      const rr=R0-(R0-R1)*q(),hit=Math.abs(q()-PERF)<.07;
+      sh.style.width=sh.style.height=rr*2+'px';box.classList.toggle('hit',hit);box.classList.toggle('near',!hit&&Math.abs(q()-PERF)<.16);lb.textContent=hit?'就是現在！':'縮到金色圈時按！';
+      raf=requestAnimationFrame(tick);};
+    raf=requestAnimationFrame(tick);
+  });
+}
+const foeDmg=()=>S.f.atk*(1-defP())*(0.9+Math.random()*.2);
 function ask(Q,mode){
   return new Promise(res=>{
     const qc=$('#qc');const long=Q.opts.some(t=>t.length>6);const crit=mode==='atk';
@@ -1304,12 +1351,15 @@ function cont(label){return new Promise(res=>{const qc=$('#qc');if(!qc){res();re
 function record(Q,ok){const w=Q.o.w;const s=G.seen[w]||[0,0];s[ok?0:1]++;G.seen[w]=s;S.seen.add(w);if(!ok&&!S.wl.includes(w))S.wl.push(w);}
 async function runBattle(){
   const me=S;
-  $('#qc').innerHTML=`<div class="say"><b>${S.f.n}</b>：${S.f.intro}</div><p class="small" style="margin:0 0 4px">答對題目就能攻擊，${5} 秒內答對是「會心一擊」！敵人攻擊時，答對就能防禦。</p>`;
+  $('#qc').innerHTML=`<div class="say"><b>${S.f.n}</b>：${S.f.intro}</div><p class="small" style="margin:0 0 4px">答對題目就能攻擊，${5} 秒內答對是「會心一擊」！敵人攻擊時，答對就能防禦。答完題會出現<b>時機圈</b>：藍色虛線圈縮到金色圈時，點一下畫面或大按鈕，攻擊更痛、防禦更穩！</p>`;
   await cont('開始戰鬥！');
   while(S===me){
     /* player turn */
     const Q=nextQ();const r=await ask(Q,'atk');if(S!==me)return;record(Q,r.ok);
-    if(r.ok){S.right++;sfx('ok');const crit=S.autoCrit||r.ms<5000;let d=atk()*(crit?1.5:1)*S.buff*(0.92+Math.random()*.16);S.buff=1;S.autoCrit=false;
+    if(r.ok){S.right++;sfx('ok');const crit=S.autoCrit||r.ms<5000;
+      const tr=await timing('foe','⚔ 攻擊！',`${crit?'<b style="color:var(--amber)">會心一擊！</b>':'答對了！'}看準時機按下去，打出<b>完美一擊</b>（傷害 ×1.3）！`);if(S!==me)return;
+      pop(TIMR[tr].t,'hero',TIMR[tr].c);if(tr==='perfect'){S.perf=(S.perf||0)+1;sfx('block');}
+      let d=atk()*(crit?1.5:1)*S.buff*{perfect:1.3,good:1,ok:.8,miss:.6}[tr]*(0.92+Math.random()*.16);S.buff=1;S.autoCrit=false;
       const hits=S.double?2:1;S.double=false;if(crit)S.crits++;
       for(let k=0;k<hits;k++){await heroAttack(crit);if(S!==me)return;const dd=Math.round(d);S.ehp-=dd;sfx(crit?'crit':'hit');pop((crit?'會心！':'')+dd,'foe',crit?'crit':'');hpUI();if(S.ehp<=0)break;}
       if(S.ehp<=0){await shatter();if(S!==me)return;}
@@ -1319,13 +1369,24 @@ async function runBattle(){
     await cont();if(S!==me)return;
     /* enemy turn */
     const Q2=nextQ();const r2=await ask(Q2,'def');if(S!==me)return;record(Q2,r2.ok);
-    if(r2.ok){S.right++;sfx('block');await foeAttack();pop('擋下了！','hero','blk');}
-    else{S.wrong++;sfx('bad');await foeAttack();if(S!==me)return;
-      if(S.wall){S.wall=false;sfx('block');pop('鐵壁擋下！','hero','blk');}
-      else if(S.evade>0){S.evade--;sfx('block');pop('閃開了！','hero','blk');}
-      else{const d=Math.round(S.f.atk*(1-defP())*(0.9+Math.random()*.2));S.hp-=d;sfx('hurt');flash('#ff3b2f');pop('-'+d,'hero');const h=$('#hero');if(h)h.innerHTML=hero(G.cls,'hurt');setTimeout(()=>{const h2=$('#hero');if(h2&&S===me)h2.innerHTML=hero(G.cls);},700);}
+    const hurt=d=>{S.hp-=d;sfx('hurt');flash('#ff3b2f');const h=$('#hero');if(h)h.innerHTML=hero(G.cls,'hurt');setTimeout(()=>{const h2=$('#hero');if(h2&&S===me)h2.innerHTML=hero(G.cls);},700);hpUI();};
+    if(r2.ok){S.right++;
+      const tr=await timing('hero','🛡 防禦！','答對了！看準時機按下防禦，<b>完美防禦</b>還能反擊！');if(S!==me)return;
+      sfx('block');await foeAttack();if(S!==me)return;
+      const chip=Math.round(foeDmg()*{perfect:0,good:0,ok:.15,miss:.3}[tr]);
+      if(chip>0){hurt(chip);pop(`${TIMR[tr].t} 擦傷 -${chip}`,'hero');}
+      else pop(tr==='perfect'?'完美防禦！':'擋下了！','hero','blk');
+      if(tr==='perfect'){S.perf=(S.perf||0)+1;await wait(350);if(S!==me)return;const c=Math.round(atk()*.4);await heroAttack(false);if(S!==me)return;S.ehp-=c;sfx('hit');pop('反擊 '+c,'foe','crit');hpUI();if(S.ehp<=0){await shatter();if(S!==me)return;}}}
+    else{S.wrong++;sfx('bad');
+      if(S.wall||S.evade>0){await foeAttack();if(S!==me)return;
+        if(S.wall){S.wall=false;sfx('block');pop('鐵壁擋下！','hero','blk');}
+        else{S.evade--;sfx('block');pop('閃開了！','hero','blk');}}
+      else{const tr=await timing('hero','💪 咬牙硬撐！','答錯了…看準時機按下去，可以<b>減輕傷害</b>！');if(S!==me)return;
+        await foeAttack();if(S!==me)return;
+        const d=Math.round(foeDmg()*{perfect:.5,good:.7,ok:.85,miss:1}[tr]);hurt(d);pop(tr==='miss'?'-'+d:`${TIMR[tr].t} -${d}`,'hero',tr==='perfect'?'blk':'');}
       hpUI();}
     skills();save();$('#qc').insertAdjacentHTML('beforeend',explainHTML(Q2,r2));
+    if(S.ehp<=0){await cont('看結果 ▶');if(S===me)return win();return;}
     if(S.hp<=0){await cont('看結果 ▶');if(S===me)return lose();return;}
     await cont();if(S!==me)return;
   }
